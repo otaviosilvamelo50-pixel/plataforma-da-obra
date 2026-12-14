@@ -733,23 +733,15 @@ $("btnBaixarRelatorio").addEventListener("click",function(){var data=$("relData"
 /* ===== EXCEL / BACKUP ===== */
 function baixarArquivo(nome,blob){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nome;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},400)}
 function dadosPlanilha(){
+/* Planilha aprovada: SOMENTE funcionarios com as diarias (dias presentes)
+   contadas no periodo (1, 2 ou 3 semanas, segunda a domingo).
+   Sem colunas de dinheiro, sem linha de total e sem outras abas. */
 var per=periodoSelecionado();
-var pres=[["Data","Funcionário","Cargo","Casa","Situação","Etapa","Atividade"]];
-Object.keys(estado.presencas).sort().forEach(function(data){
-if(!noPeriodo(data,per))return;
-Object.keys(estado.presencas[data]).forEach(function(fid){
-var r=estado.presencas[data][fid];var f=funcPorId(fid);if(!f||!r.status)return;
-var l=estado.lancamentos.filter(function(x){return x.data===data&&x.funcId===fid})[0];
-pres.push([fmtDataCurta(data),f.nome,f.cargo,r.casaId?nomeCasa(r.casaId):"",r.status==="presente"?"Presente":"Falta",l?l.etapa:"",l?l.atividade:""])})});
-if(pres.length===1)pres.push(["Sem presenças neste período","","","","","",""]);
-/* Resumo: uma linha por funcionário, P/F dia a dia de todas as semanas do
-   período e, em 2 ou 3 semanas, as presenças de cada semana separadas. */
 var diasSemana=["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"];
 var cabecalho=["Período","Início","Fim","Funcionário","Cargo","Dias presentes","Faltas"];
 if(per.semanas>1)for(var s=1;s<=per.semanas;s++)cabecalho.push("Presenças semana "+s);
 for(var w=0;w<per.semanas;w++)(function(semana){diasSemana.forEach(function(dia){cabecalho.push(per.semanas>1?("S"+semana+" "+dia):dia)})})(w+1);
-cabecalho.push("Diária (R$)","Total (R$)");
-var resumo=[cabecalho];var totalPeriodo=0;
+var resumo=[cabecalho];
 estado.funcionarios.forEach(function(f){
 var p=0,fa=0,marcas=[],porSemana=[];
 for(var i=0;i<per.semanas*7;i++){
@@ -758,22 +750,10 @@ if(porSemana[semIdx]==null)porSemana[semIdx]=0;
 if(r&&r.status==="presente"){p++;porSemana[semIdx]++;marcas.push("P")}
 else if(r&&r.status==="falta"){fa++;marcas.push("F")}
 else marcas.push("-")}
-var tot=p*Number(f.diaria||0);totalPeriodo+=tot;
 var linha=[per.rotuloSemanas+" · "+per.rotulo,fmtDataCurta(per.inicio),fmtDataCurta(per.fim),f.nome,f.cargo,p,fa];
 if(per.semanas>1)linha=linha.concat(porSemana);
-resumo.push(linha.concat(marcas).concat([Number(f.diaria||0),tot]))});
-var linhaTotal=cabecalho.map(function(){return""});
-linhaTotal[3]=per.semanas===1?"TOTAL DA SEMANA":"TOTAL DO PERÍODO ("+per.rotuloSemanas.toUpperCase()+")";
-linhaTotal[cabecalho.length-1]=totalPeriodo;
-resumo.push(linhaTotal);
-var eq=[["Nome","Cargo","Telefone","Diária (R$)"]];estado.funcionarios.forEach(function(f){eq.push([f.nome,f.cargo,f.telefone||"",Number(f.diaria||0)])});
-var cs=[["Casa","Situação","Observações","Etapas concluídas","Total de etapas","Progresso %","Nº de fotos"]];estado.casas.forEach(function(c){var pr=progressoCasa(c.id);cs.push(["Casa "+c.numero,ROTULO_STATUS[c.status],c.obs||"",pr.feitas,pr.total,pr.pct,estado.fotos.filter(function(x){return x.casaId===c.id}).length])});
-var et=[["Casa","Etapa","Concluída"]];estado.casas.forEach(function(c){var m=estado.etapas[c.id]||{};TODAS_ETAPAS.forEach(function(e){et.push(["Casa "+c.numero,e,m[e]?"Sim":"Não"])})});
-var lc=[["Data","Casa","Funcionário","Etapa","Atividade"]];estado.lancamentos.filter(function(l){return noPeriodo(l.data,per)}).slice().sort(function(a,b){return a.data<b.data?-1:a.data>b.data?1:0}).forEach(function(l){var f=funcPorId(l.funcId);lc.push([fmtDataCurta(l.data),nomeCasa(l.casaId),f?f.nome:"",l.etapa,l.atividade])});
-if(lc.length===1)lc.push(["Sem lançamentos neste período","","","",""]);
-var di=[["Data","Casa","Registro"]];estado.diario.filter(function(d){return noPeriodo(d.data,per)}).slice().sort(function(a,b){return a.data<b.data?-1:a.data>b.data?1:0}).forEach(function(d){di.push([fmtDataCurta(d.data),d.casaId?nomeCasa(d.casaId):"Obra em geral",d.texto])});
-if(di.length===1)di.push(["Sem registros neste período","",""]);
-var abas={};abas["Resumo "+per.rotuloSemanas]=resumo;abas["Presenças"]=pres;abas["Lançamentos"]=lc;abas["Diário"]=di;abas["Funcionários"]=eq;abas["Casas"]=cs;abas["Etapas"]=et;return abas}
+resumo.push(linha.concat(marcas))});
+var abas={};abas["Resumo "+per.rotuloSemanas]=resumo;return abas}
 async function exportarExcelSemanal(btn){var rotulo=btn?btn.textContent:"";if(btn){btn.disabled=true;btn.textContent="Gerando…"}
 try{await garantirXLSX()}catch(e){if(btn){btn.disabled=false;btn.textContent=rotulo}toast("Não baixou a biblioteca Excel — confira a internet.");return}
 if(btn){btn.disabled=false;btn.textContent=rotulo}
